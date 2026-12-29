@@ -6,9 +6,8 @@ Servidor **MCP (Model Context Protocol)** mínimo, independente e **somente leit
 
 ## Arquitetura
 
-- **Zero dependências externas de runtime:** utiliza apenas PHP `>=8.1`, `ext-json` e `ext-tokenizer`.
+- **Infraestrutura reutilizável (`gouveatech/mcp-server`):** o núcleo de protocolo JSON-RPC 2.0, negociação de versão (`2025-06-18`, `2025-03-26`, `2024-11-05`), registro de ferramentas (`InMemoryToolRegistry`), validação (`ParameterValidator`), proteção de `STDOUT` (`StdioGuard`) e transporte `stdio` (`StdioTransport`) vêm do pacote compartilhado `gouveatech/mcp-server` (`^0.1.0`), sem duplicação neste repositório.
 - **Transporte local `stdio`:** lê e escreve mensagens JSON-RPC 2.0 delimitadas por linha em UTF-8 (`STDIN`/`STDOUT`). `display_errors` é desabilitado no binário e erros nunca poluem `STDOUT`.
-- **Protocolo MCP (`src/Protocol/McpServer.php`):** negociação de versão (`2025-06-18`, `2025-03-26`, `2024-11-05`; padrão `2025-03-26`), `initialize` (rejeita inicialização duplicada e `protocolVersion` inválido), notificações sem resposta (`notifications/initialized` não antecipa o handshake), `ping`, `tools/list` (anotações `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`) e `tools/call` (sem vazar detalhes internos em exceções inesperadas `-32603`).
 - **Fronteira de segurança (`src/Security/WorkspaceBoundary.php`):** consulte [SECURITY.md](SECURITY.md) para detalhes de bloqueio de path traversal, symlinks externos, arquivos sensíveis e limites de leitura.
 - **Inspeção estática sem execução (`src/Inspector/StaticRouteInspector.php`):** usa `token_get_all()` para extrair rotas e service providers sem `require`, `include` ou `eval`.
 
@@ -24,11 +23,15 @@ Servidor **MCP (Model Context Protocol)** mínimo, independente e **somente leit
 
 ## Instalação
 
-### Desenvolvimento local (checkout direto)
+### Desenvolvimento local (checkout direto enquanto `gouveatech/mcp-server` aguarda publicação)
 
 ```bash
-composer install --no-interaction
+php scripts/install-local-mcp.php
 ```
+
+O script cria temporariamente um `composer.local.json` usando `path` repository relativo (`../gouveatech-mcp-server`), instala a dependência em `vendor/gouveatech/mcp-server` e remove os arquivos temporários ao final — mantendo o `composer.json` definitivo limpo e pronto para Packagist (`"gouveatech/mcp-server": "^0.1.0"`).
+
+Após a publicação de `gouveatech/mcp-server` no Packagist, bastará executar `composer install --no-interaction`.
 
 ### Consumidores via Composer (após publicação)
 

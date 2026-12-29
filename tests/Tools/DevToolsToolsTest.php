@@ -6,13 +6,14 @@ namespace GouveaTech\DevToolsMcp\Tests\Tools;
 
 use GouveaTech\DevToolsMcp\Inspector\ComposerInspector;
 use GouveaTech\DevToolsMcp\Inspector\StaticRouteInspector;
-use GouveaTech\DevToolsMcp\Protocol\ToolInputException;
 use GouveaTech\DevToolsMcp\Security\WorkspaceBoundary;
 use GouveaTech\DevToolsMcp\Tools\ListDependenciesTool;
 use GouveaTech\DevToolsMcp\Tools\ListDevCommandsTool;
 use GouveaTech\DevToolsMcp\Tools\ListModulesTool;
 use GouveaTech\DevToolsMcp\Tools\ListRoutesTool;
 use GouveaTech\DevToolsMcp\Tools\ProjectInfoTool;
+use GouveaTech\McpServer\Exception\ToolInputException;
+use GouveaTech\McpServer\Protocol\ToolResult;
 use PHPUnit\Framework\TestCase;
 
 final class DevToolsToolsTest extends TestCase
@@ -115,7 +116,8 @@ PHP);
         $boundary = new WorkspaceBoundary($this->fixtureDir);
         $tool = new ProjectInfoTool($boundary, new ComposerInspector($boundary));
 
-        $result = $tool->execute([]);
+        self::assertTrue($tool->annotations()->readOnlyHint);
+        $result = $this->dataFrom($tool->execute([]));
         self::assertSame('gouveatech/sample-app', $result['name']);
         self::assertSame('>=8.1 <8.6', $result['phpConstraint']);
         self::assertSame(['gouveatech/framework'], $result['gouveaTechPackages']);
@@ -130,17 +132,18 @@ PHP);
         $boundary = new WorkspaceBoundary($this->fixtureDir);
         $tool = new ListDependenciesTool(new ComposerInspector($boundary));
 
-        $all = $tool->execute([]);
+        self::assertTrue($tool->annotations()->readOnlyHint);
+        $all = $this->dataFrom($tool->execute([]));
         self::assertSame(4, $all['count']);
 
-        $gtOnly = $tool->execute(['only_gouveatech' => true]);
+        $gtOnly = $this->dataFrom($tool->execute(['only_gouveatech' => true]));
         self::assertSame(1, $gtOnly['count']);
         /** @var list<array<string, mixed>> $deps */
         $deps = $gtOnly['dependencies'];
         self::assertSame('0.1.2', $deps[0]['lockedVersion']);
         self::assertSame('require', $deps[0]['scope']);
 
-        $devOnly = $tool->execute(['scope' => 'require-dev']);
+        $devOnly = $this->dataFrom($tool->execute(['scope' => 'require-dev']));
         self::assertSame(1, $devOnly['count']);
 
         $this->expectException(ToolInputException::class);
@@ -152,7 +155,8 @@ PHP);
         $boundary = new WorkspaceBoundary($this->fixtureDir);
         $tool = new ListModulesTool($boundary, new ComposerInspector($boundary), new StaticRouteInspector());
 
-        $result = $tool->execute(['max_depth' => 3]);
+        self::assertTrue($tool->annotations()->readOnlyHint);
+        $result = $this->dataFrom($tool->execute(['max_depth' => 3]));
         self::assertSame(['App\\Providers\\AppServiceProvider'], $result['providers']);
         self::assertSame(['config/app.php'], $result['configFiles']);
         /** @var array<string, list<string>> $modules */
@@ -165,10 +169,11 @@ PHP);
         $boundary = new WorkspaceBoundary($this->fixtureDir);
         $tool = new ListRoutesTool($boundary, new StaticRouteInspector());
 
-        $all = $tool->execute([]);
+        self::assertTrue($tool->annotations()->readOnlyHint);
+        $all = $this->dataFrom($tool->execute([]));
         self::assertSame(8, $all['count']);
 
-        $security = $tool->execute(['method' => 'POST', 'path_prefix' => '/account/security']);
+        $security = $this->dataFrom($tool->execute(['method' => 'POST', 'path_prefix' => '/account/security']));
         self::assertSame(2, $security['count']);
         /** @var list<array<string, mixed>> $secRoutes */
         $secRoutes = $security['routes'];
@@ -185,7 +190,8 @@ PHP);
         $boundary = new WorkspaceBoundary($this->fixtureDir);
         $tool = new ListDevCommandsTool($boundary, new ComposerInspector($boundary));
 
-        $result = $tool->execute(['source' => 'all']);
+        self::assertTrue($tool->annotations()->readOnlyHint);
+        $result = $this->dataFrom($tool->execute(['source' => 'all']));
         self::assertFalse($result['executionEnabled']);
         self::assertSame(['scripts/lint.php'], $result['scriptFiles']);
         self::assertSame(['bin/cli'], $result['binFiles']);
@@ -203,12 +209,23 @@ PHP);
 
         $boundary = new WorkspaceBoundary($starterKit);
         $routesTool = new ListRoutesTool($boundary, new StaticRouteInspector());
-        $routes = $routesTool->execute([]);
+        $routes = $this->dataFrom($routesTool->execute([]));
 
         self::assertGreaterThanOrEqual(20, $routes['count']);
         $infoTool = new ProjectInfoTool($boundary, new ComposerInspector($boundary));
-        $info = $infoTool->execute([]);
+        $info = $this->dataFrom($infoTool->execute([]));
         self::assertSame('gouveatech/starter-kit-web', $info['name']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function dataFrom(ToolResult $result): array
+    {
+        self::assertFalse($result->isError);
+        self::assertNotNull($result->structuredContent);
+
+        return $result->structuredContent;
     }
 
     private function removeDirectory(string $dir): void

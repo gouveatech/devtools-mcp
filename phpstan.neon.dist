@@ -6,4 +6,5 @@ parameters:
         - tests
         - bin/gouveatech-mcp
         - scripts/lint.php
+        - scripts/install-local-mcp.php
         - examples/demo-stdio.php

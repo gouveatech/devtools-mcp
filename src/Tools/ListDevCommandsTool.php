@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace GouveaTech\DevToolsMcp\Tools;
 
 use GouveaTech\DevToolsMcp\Inspector\ComposerInspector;
-use GouveaTech\DevToolsMcp\Protocol\ToolInterface;
 use GouveaTech\DevToolsMcp\Security\WorkspaceBoundary;
+use GouveaTech\McpServer\Contract\ToolInterface;
+use GouveaTech\McpServer\Protocol\ToolAnnotations;
+use GouveaTech\McpServer\Protocol\ToolResult;
+use GouveaTech\McpServer\Validation\ParameterValidator;
 
 /** Ferramenta MCP somente leitura: lista comandos e scripts de desenvolvimento sem executá-los. */
 final class ListDevCommandsTool implements ToolInterface
@@ -42,10 +45,15 @@ final class ListDevCommandsTool implements ToolInterface
         ];
     }
 
-    public function execute(array $arguments): array
+    public function annotations(): ToolAnnotations
     {
-        ArgumentValidator::rejectUnknownKeys($arguments, ['source']);
-        $source = ArgumentValidator::optionalEnum($arguments, 'source', ['all', 'composer', 'scripts', 'bin'], 'all');
+        return ToolAnnotations::readOnly();
+    }
+
+    public function execute(array $arguments): ToolResult
+    {
+        ParameterValidator::rejectUnknownKeys($arguments, ['source']);
+        $source = ParameterValidator::optionalEnum($arguments, 'source', ['all', 'composer', 'scripts', 'bin'], 'all');
 
         $composerCommands = [];
         if ($source === 'all' || $source === 'composer') {
@@ -84,12 +92,12 @@ final class ListDevCommandsTool implements ToolInterface
             }
         }
 
-        return [
+        return ToolResult::fromData([
             'source' => $source,
             'composerScripts' => $composerCommands,
             'scriptFiles' => $scriptFiles,
             'binFiles' => $binFiles,
             'executionEnabled' => false,
-        ];
+        ]);
     }
 }

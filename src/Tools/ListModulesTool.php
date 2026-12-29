@@ -6,8 +6,11 @@ namespace GouveaTech\DevToolsMcp\Tools;
 
 use GouveaTech\DevToolsMcp\Inspector\ComposerInspector;
 use GouveaTech\DevToolsMcp\Inspector\StaticRouteInspector;
-use GouveaTech\DevToolsMcp\Protocol\ToolInterface;
 use GouveaTech\DevToolsMcp\Security\WorkspaceBoundary;
+use GouveaTech\McpServer\Contract\ToolInterface;
+use GouveaTech\McpServer\Protocol\ToolAnnotations;
+use GouveaTech\McpServer\Protocol\ToolResult;
+use GouveaTech\McpServer\Validation\ParameterValidator;
 
 /** Ferramenta MCP somente leitura: estrutura de diretórios, módulos, configs e providers. */
 final class ListModulesTool implements ToolInterface
@@ -59,10 +62,15 @@ final class ListModulesTool implements ToolInterface
         ];
     }
 
-    public function execute(array $arguments): array
+    public function annotations(): ToolAnnotations
     {
-        ArgumentValidator::rejectUnknownKeys($arguments, ['max_depth']);
-        $maxDepth = ArgumentValidator::optionalInt($arguments, 'max_depth', 2, 1, 4);
+        return ToolAnnotations::readOnly();
+    }
+
+    public function execute(array $arguments): ToolResult
+    {
+        ParameterValidator::rejectUnknownKeys($arguments, ['max_depth']);
+        $maxDepth = ParameterValidator::optionalInt($arguments, 'max_depth', 2, 1, 4);
 
         $structural = [];
         foreach (self::STRUCTURAL_DIRS as $dir) {
@@ -125,12 +133,12 @@ final class ListModulesTool implements ToolInterface
             sort($gouveaTechPackages);
         }
 
-        return [
+        return ToolResult::fromData([
             'structuralDirectories' => $structural,
             'modules' => $modules === [] ? new \stdClass() : $modules,
             'configFiles' => $configFiles,
             'providers' => $providers,
             'gouveaTechPackages' => $gouveaTechPackages,
-        ];
+        ]);
     }
 }

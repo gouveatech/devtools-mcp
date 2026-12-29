@@ -7,7 +7,8 @@ ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
 use GouveaTech\DevToolsMcp\ServerFactory;
-use GouveaTech\DevToolsMcp\Transport\StdioTransport;
+use GouveaTech\McpServer\Transport\StdioGuard;
+use GouveaTech\McpServer\Transport\StdioTransport;
 
 $autoloadCandidates = [
     dirname(__DIR__) . '/vendor/autoload.php',
@@ -27,6 +28,8 @@ if (!$autoloadLoaded) {
     fwrite(STDERR, "Autoload do Composer não encontrado. Execute \"composer install\".\n");
     exit(1);
 }
+
+StdioGuard::isolateStdout();
 
 $projectRoot = null;
 $rawArgv = $_SERVER['argv'] ?? [];

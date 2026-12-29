@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace GouveaTech\DevToolsMcp\Tools;
 
 use GouveaTech\DevToolsMcp\Inspector\StaticRouteInspector;
-use GouveaTech\DevToolsMcp\Protocol\ToolInputException;
-use GouveaTech\DevToolsMcp\Protocol\ToolInterface;
 use GouveaTech\DevToolsMcp\Security\WorkspaceBoundary;
+use GouveaTech\McpServer\Contract\ToolInterface;
+use GouveaTech\McpServer\Exception\ToolInputException;
+use GouveaTech\McpServer\Protocol\ToolAnnotations;
+use GouveaTech\McpServer\Protocol\ToolResult;
+use GouveaTech\McpServer\Validation\ParameterValidator;
 use InvalidArgumentException;
 
 /** Ferramenta MCP somente leitura: lista rotas declaradas por análise estática. */
@@ -55,11 +58,16 @@ final class ListRoutesTool implements ToolInterface
         ];
     }
 
-    public function execute(array $arguments): array
+    public function annotations(): ToolAnnotations
     {
-        ArgumentValidator::rejectUnknownKeys($arguments, ['method', 'path_prefix', 'file']);
+        return ToolAnnotations::readOnly();
+    }
 
-        $rawMethod = ArgumentValidator::optionalString($arguments, 'method');
+    public function execute(array $arguments): ToolResult
+    {
+        ParameterValidator::rejectUnknownKeys($arguments, ['method', 'path_prefix', 'file']);
+
+        $rawMethod = ParameterValidator::optionalString($arguments, 'method');
         $methodFilter = null;
         if ($rawMethod !== null) {
             $upper = strtoupper($rawMethod);
@@ -71,8 +79,8 @@ final class ListRoutesTool implements ToolInterface
             $methodFilter = $upper;
         }
 
-        $pathPrefix = ArgumentValidator::optionalString($arguments, 'path_prefix');
-        $fileFilter = ArgumentValidator::optionalString($arguments, 'file');
+        $pathPrefix = ParameterValidator::optionalString($arguments, 'path_prefix');
+        $fileFilter = ParameterValidator::optionalString($arguments, 'file');
 
         $routeFiles = $this->resolveRouteFiles($fileFilter);
         $routes = [];
@@ -89,11 +97,11 @@ final class ListRoutesTool implements ToolInterface
             }
         }
 
-        return [
+        return ToolResult::fromData([
             'filesInspected' => $routeFiles,
             'count' => count($routes),
             'routes' => $routes,
-        ];
+        ]);
     }
 
     /**

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace GouveaTech\DevToolsMcp\Tools;
 
 use GouveaTech\DevToolsMcp\Inspector\ComposerInspector;
-use GouveaTech\DevToolsMcp\Protocol\ToolInterface;
 use GouveaTech\DevToolsMcp\Security\WorkspaceBoundary;
+use GouveaTech\McpServer\Contract\ToolInterface;
+use GouveaTech\McpServer\Protocol\ToolAnnotations;
+use GouveaTech\McpServer\Protocol\ToolResult;
+use GouveaTech\McpServer\Validation\ParameterValidator;
 
 /** Ferramenta MCP somente leitura: metadados gerais do projeto GouveaTech. */
 final class ProjectInfoTool implements ToolInterface
@@ -36,9 +39,14 @@ final class ProjectInfoTool implements ToolInterface
         ];
     }
 
-    public function execute(array $arguments): array
+    public function annotations(): ToolAnnotations
     {
-        ArgumentValidator::rejectUnknownKeys($arguments, []);
+        return ToolAnnotations::readOnly();
+    }
+
+    public function execute(array $arguments): ToolResult
+    {
+        ParameterValidator::rejectUnknownKeys($arguments, []);
 
         $composer = $this->composer->readComposerJson() ?? [];
         $require = is_array($composer['require'] ?? null) ? $composer['require'] : [];
@@ -55,7 +63,7 @@ final class ProjectInfoTool implements ToolInterface
         $gouveaTechPackages = array_values(array_unique($gouveaTechPackages));
         sort($gouveaTechPackages);
 
-        return [
+        return ToolResult::fromData([
             'projectRoot' => $this->workspace->rootPath(),
             'name' => is_string($composer['name'] ?? null) ? $composer['name'] : null,
             'description' => is_string($composer['description'] ?? null) ? $composer['description'] : null,
@@ -71,6 +79,6 @@ final class ProjectInfoTool implements ToolInterface
             'hasPhpStanConfig' => $this->workspace->fileExists('phpstan.neon.dist') || $this->workspace->fileExists('phpstan.neon'),
             'hasGitHubWorkflows' => $this->workspace->directoryExists('.github/workflows'),
             'gouveaTechPackages' => $gouveaTechPackages,
-        ];
+        ]);
     }
 }

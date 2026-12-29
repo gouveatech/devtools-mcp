@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace GouveaTech\DevToolsMcp\Tools;
 
 use GouveaTech\DevToolsMcp\Inspector\ComposerInspector;
-use GouveaTech\DevToolsMcp\Protocol\ToolInterface;
+use GouveaTech\McpServer\Contract\ToolInterface;
+use GouveaTech\McpServer\Protocol\ToolAnnotations;
+use GouveaTech\McpServer\Protocol\ToolResult;
+use GouveaTech\McpServer\Validation\ParameterValidator;
 
 /** Ferramenta MCP somente leitura: lista dependências declaradas e versões travadas. */
 final class ListDependenciesTool implements ToolInterface
@@ -48,13 +51,18 @@ final class ListDependenciesTool implements ToolInterface
         ];
     }
 
-    public function execute(array $arguments): array
+    public function annotations(): ToolAnnotations
     {
-        ArgumentValidator::rejectUnknownKeys($arguments, ['scope', 'vendor', 'only_gouveatech']);
+        return ToolAnnotations::readOnly();
+    }
 
-        $scope = ArgumentValidator::optionalEnum($arguments, 'scope', ['all', 'require', 'require-dev'], 'all');
-        $vendor = ArgumentValidator::optionalString($arguments, 'vendor');
-        $onlyGouveaTech = ArgumentValidator::optionalBool($arguments, 'only_gouveatech', false);
+    public function execute(array $arguments): ToolResult
+    {
+        ParameterValidator::rejectUnknownKeys($arguments, ['scope', 'vendor', 'only_gouveatech']);
+
+        $scope = ParameterValidator::optionalEnum($arguments, 'scope', ['all', 'require', 'require-dev'], 'all');
+        $vendor = ParameterValidator::optionalString($arguments, 'vendor');
+        $onlyGouveaTech = ParameterValidator::optionalBool($arguments, 'only_gouveatech', false);
         $vendorPrefix = $vendor !== null ? strtolower(rtrim($vendor, '/')) . '/' : null;
 
         $composer = $this->composer->readComposerJson() ?? [];
@@ -96,11 +104,11 @@ final class ListDependenciesTool implements ToolInterface
             static fn (array $left, array $right): int => strcmp($left['name'], $right['name']),
         );
 
-        return [
+        return ToolResult::fromData([
             'count' => count($dependencies),
             'scope' => $scope,
             'hasComposerLock' => $locked !== [],
             'dependencies' => $dependencies,
-        ];
+        ]);
     }
 }
