@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Verify and create GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: json, tokenizer
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-lock
+      - name: Install dependencies from Packagist
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Lint PHP syntax
+        run: php scripts/lint.php
+      - name: Run PHPUnit
+        run: php vendor/bin/phpunit
+      - name: Static analysis (PHPStan max)
+        run: php -d memory_limit=1G vendor/bin/phpstan analyse --no-progress
+      - name: End-to-end PHP stdio demo
+        run: php examples/demo-stdio.php
+      - name: External Node.js MCP client check
+        run: node scripts/mcp-client-check.mjs
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Release ${GITHUB_REF_NAME} já existe."
+          else
+            gh release create "${GITHUB_REF_NAME}" --title "gouveatech/devtools-mcp ${GITHUB_REF_NAME}" --generate-notes
+          fi

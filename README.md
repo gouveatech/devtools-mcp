@@ -23,15 +23,13 @@ Servidor **MCP (Model Context Protocol)** mínimo, independente e **somente leit
 
 ## Instalação
 
-### Desenvolvimento local (checkout direto enquanto `gouveatech/mcp-server` aguarda publicação)
+### Desenvolvimento local
 
 ```bash
-php scripts/install-local-mcp.php
+composer install --no-interaction
 ```
 
-O script cria temporariamente um `composer.local.json` usando `path` repository relativo (`../gouveatech-mcp-server`), instala a dependência em `vendor/gouveatech/mcp-server` e remove os arquivos temporários ao final — mantendo o `composer.json` definitivo limpo e pronto para Packagist (`"gouveatech/mcp-server": "^0.1.0"`).
-
-Após a publicação de `gouveatech/mcp-server` no Packagist, bastará executar `composer install --no-interaction`.
+Para testar contra um checkout local não publicado de `gouveatech/mcp-server`, o script auxiliar `php scripts/install-local-mcp.php` instala via `path` repository relativo (`../gouveatech-mcp-server`) usando manifest temporário removido ao final.
 
 ### Consumidores via Composer (após publicação)
 
