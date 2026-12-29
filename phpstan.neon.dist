@@ -1,0 +1,9 @@
+parameters:
+    level: max
+    tmpDir: .phpstan-cache
+    paths:
+        - src
+        - tests
+        - bin/gouveatech-mcp
+        - scripts/lint.php
+        - examples/demo-stdio.php

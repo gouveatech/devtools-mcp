@@ -1,0 +1,66 @@
+{
+    "name": "gouveatech/devtools-mcp",
+    "description": "Servidor MCP (Model Context Protocol) somente leitura em PHP para inspeção de projetos do ecossistema GouveaTech.",
+    "type": "library",
+    "license": "proprietary",
+    "keywords": [
+        "gouveatech",
+        "mcp",
+        "devtools",
+        "php",
+        "stdio",
+        "inspection"
+    ],
+    "authors": [
+        {
+            "name": "Angelo Gouvea",
+            "email": "256850759+angelogouvea-lab@users.noreply.github.com",
+            "homepage": "https://gouveatech.com.br"
+        }
+    ],
+    "require": {
+        "php": ">=8.1 <8.6",
+        "ext-json": "*",
+        "ext-tokenizer": "*"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^10.5.62 || ^11.5.50 || ^12.5.22"
+    },
+    "bin": [
+        "bin/gouveatech-mcp"
+    ],
+    "autoload": {
+        "psr-4": {
+            "GouveaTech\\DevToolsMcp\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "GouveaTech\\DevToolsMcp\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "validate-metadata": "@composer validate --strict",
+        "lint": "@php scripts/lint.php",
+        "test": "@php vendor/bin/phpunit",
+        "analyse": "@php -d memory_limit=1G vendor/bin/phpstan analyse --no-progress",
+        "demo": "@php examples/demo-stdio.php",
+        "check": [
+            "@validate-metadata",
+            "@lint",
+            "@test",
+            "@analyse",
+            "@demo"
+        ]
+    },
+    "config": {
+        "allow-plugins": {},
+        "platform": {
+            "php": "8.1.0"
+        },
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

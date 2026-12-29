@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+use GouveaTech\DevToolsMcp\ServerFactory;
+use GouveaTech\DevToolsMcp\Transport\StdioTransport;
+
+$autoloadCandidates = [
+    dirname(__DIR__) . '/vendor/autoload.php',
+    dirname(__DIR__, 3) . '/autoload.php',
+];
+
+$autoloadLoaded = false;
+foreach ($autoloadCandidates as $candidate) {
+    if (is_file($candidate)) {
+        require $candidate;
+        $autoloadLoaded = true;
+        break;
+    }
+}
+
+if (!$autoloadLoaded) {
+    fwrite(STDERR, "Autoload do Composer não encontrado. Execute \"composer install\".\n");
+    exit(1);
+}
+
+$projectRoot = null;
+$rawArgv = $_SERVER['argv'] ?? [];
+$args = is_array($rawArgv) ? array_slice($rawArgv, 1) : [];
+foreach ($args as $arg) {
+    if (!is_string($arg)) {
+        continue;
+    }
+    if ($arg === '--help' || $arg === '-h') {
+        fwrite(STDOUT, "Uso: php bin/gouveatech-mcp [--project-root=<diretorio>]\n");
+        exit(0);
+    }
+    if (str_starts_with($arg, '--project-root=')) {
+        $projectRoot = substr($arg, strlen('--project-root='));
+        continue;
+    }
+    fwrite(STDERR, sprintf("Argumento não reconhecido: %s\n", $arg));
+    exit(2);
+}
+
+if ($projectRoot === null || $projectRoot === '') {
+    $envRoot = getenv('GOUVEATECH_MCP_PROJECT_ROOT');
+    $projectRoot = is_string($envRoot) && $envRoot !== '' ? $envRoot : (getcwd() ?: '');
+}
+
+try {
+    $server = ServerFactory::createForProject($projectRoot);
+} catch (Throwable $exception) {
+    fwrite(STDERR, sprintf("Falha ao inicializar servidor MCP: %s\n", $exception->getMessage()));
+    exit(1);
+}
+
+$transport = new StdioTransport(STDIN, STDOUT, STDERR);
+exit($transport->run($server));
