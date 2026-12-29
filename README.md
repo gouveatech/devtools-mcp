@@ -2,21 +2,17 @@
 
 Servidor **MCP (Model Context Protocol)** mínimo, independente e **somente leitura** em PHP (`>=8.1 <8.6`), projetado para permitir que agentes de inteligência artificial consultem metadados, dependências, módulos, rotas e comandos de desenvolvimento de projetos do ecossistema **GouveaTech**.
 
-> **Status:** P1 implementada e validada localmente (Onda 3 — missão `GT-FRAMEWORK-103`). Operações de escrita, mutação de arquivos, criação de código e execução de comandos estão **desabilitadas** na P1.
+> **Status:** P2 preparada localmente para publicação (Onda 3 — missão `GT-FRAMEWORK-104`). Operações de escrita, mutação de arquivos, criação de código e execução de comandos permanecem **desabilitadas**. O repositório remoto `gouveatech/devtools-mcp` ainda será criado para ativar CI remota e publicação.
 
 ## Arquitetura
 
 - **Zero dependências externas de runtime:** utiliza apenas PHP `>=8.1`, `ext-json` e `ext-tokenizer`.
-- **Transporte local `stdio`:** lê e escreve mensagens JSON-RPC 2.0 delimitadas por linha em UTF-8 (`STDIN`/`STDOUT`). Logs/erros nunca poluem `STDOUT`.
-- **Protocolo MCP (`src/Protocol/McpServer.php`):** negociação de versão (`2025-06-18`, `2025-03-26`, `2024-11-05`; padrão `2025-03-26`), `initialize`, `notifications/initialized`, `ping`, `tools/list` (com `annotations` `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`) e `tools/call`.
-- **Limites de segurança (`src/Security/WorkspaceBoundary.php`):**
-  - Restringe todas as leituras ao `--project-root` (via `realpath()`).
-  - Rejeita `..`, caminhos absolutos, bytes nulos e symlinks externos.
-  - Bloqueia arquivos sensíveis (`.env`, `.env.*` exceto `.env.example`, `*.key`, `*.pem`, `*.jks`, `*.p12`, `*.pfx`, `auth.json`, `.git`, `.gt-agentes`, `id_rsa*`, `id_ed25519*`).
-  - Limita tamanho de mensagem (`256 KiB`), tamanho de arquivo (`512 KiB`), quantidade de itens varridos (`2.000`) e profundidade (`8`).
+- **Transporte local `stdio`:** lê e escreve mensagens JSON-RPC 2.0 delimitadas por linha em UTF-8 (`STDIN`/`STDOUT`). `display_errors` é desabilitado no binário e erros nunca poluem `STDOUT`.
+- **Protocolo MCP (`src/Protocol/McpServer.php`):** negociação de versão (`2025-06-18`, `2025-03-26`, `2024-11-05`; padrão `2025-03-26`), `initialize` (rejeita inicialização duplicada e `protocolVersion` inválido), notificações sem resposta (`notifications/initialized` não antecipa o handshake), `ping`, `tools/list` (anotações `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`) e `tools/call` (sem vazar detalhes internos em exceções inesperadas `-32603`).
+- **Fronteira de segurança (`src/Security/WorkspaceBoundary.php`):** consulte [SECURITY.md](SECURITY.md) para detalhes de bloqueio de path traversal, symlinks externos, arquivos sensíveis e limites de leitura.
 - **Inspeção estática sem execução (`src/Inspector/StaticRouteInspector.php`):** usa `token_get_all()` para extrair rotas e service providers sem `require`, `include` ou `eval`.
 
-## Ferramentas MCP disponíveis (P1)
+## Ferramentas MCP disponíveis (somente leitura)
 
 | Ferramenta | Descrição | Parâmetros opcionais |
 |---|---|---|
@@ -26,11 +22,21 @@ Servidor **MCP (Model Context Protocol)** mínimo, independente e **somente leit
 | `list_routes` | Rotas declaradas em `routes/*.php` (inclusive loops `foreach` no padrão do `starter-kit-web`). | `method`, `path_prefix`, `file` |
 | `list_dev_commands` | Lista scripts de `composer.json`, `scripts/*.php` e `bin/*` sem executá-los (`executionEnabled: false`). | `source` (`all\|composer\|scripts\|bin`) |
 
-## Instalação local
+## Instalação
+
+### Desenvolvimento local (checkout direto)
 
 ```bash
 composer install --no-interaction
 ```
+
+### Consumidores via Composer (após publicação)
+
+```bash
+composer require --dev gouveatech/devtools-mcp
+```
+
+O binário ficará disponível em `vendor/bin/gouveatech-mcp`.
 
 ## Execução e configuração em clientes MCP
 
@@ -42,7 +48,7 @@ php bin/gouveatech-mcp --project-root=/caminho/para/o/projeto
 
 Alternativamente, defina a variável de ambiente `GOUVEATECH_MCP_PROJECT_ROOT`.
 
-Exemplo de entrada em configuração de cliente MCP compatível com `stdio`:
+### Exemplo JSON para clientes MCP `stdio` (Claude Desktop, Antigravity, etc.)
 
 ```json
 {
@@ -50,25 +56,32 @@ Exemplo de entrada em configuração de cliente MCP compatível com `stdio`:
     "gouveatech-devtools": {
       "command": "php",
       "args": [
-        "C:/xampp/htdocs/gouveatech-devtools-mcp/bin/gouveatech-mcp",
-        "--project-root=C:/xampp/htdocs/gouveatech-starter-kit-web"
+        "/caminho/para/gouveatech-devtools-mcp/bin/gouveatech-mcp",
+        "--project-root=/caminho/para/o/projeto"
       ]
     }
   }
 }
 ```
 
+### Exemplo com `claude mcp add` / `codex` (stdio)
+
+```bash
+php bin/gouveatech-mcp --project-root=/caminho/para/o/projeto
+```
+
 ## Exemplos de chamadas JSON-RPC 2.0
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"cliente","version":"1.0.0"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cliente","version":"1.0.0"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":2,"method":"tools/list"}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"project_info","arguments":{}}}
-{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_routes","arguments":{"method":"POST","path_prefix":"/account"}}}
+{"jsonrpc":"2.0","id":2,"method":"ping"}
+{"jsonrpc":"2.0","id":3,"method":"tools/list"}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"project_info","arguments":{}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_routes","arguments":{"method":"POST","path_prefix":"/account"}}}
 ```
 
-## Testes, qualidade e demonstração
+## Qualidade, testes e homologação local
 
 ```bash
 composer validate --strict
@@ -76,17 +89,31 @@ php scripts/lint.php
 php vendor/bin/phpunit
 php -d memory_limit=1G vendor/bin/phpstan analyse --no-progress
 php examples/demo-stdio.php
+node scripts/mcp-client-check.mjs
 ```
 
-Ou tudo em um comando:
+Ou execute tudo com:
 
 ```bash
 composer check
 ```
 
-## Limitações conhecidas da P1
+## Segurança
 
-- Apenas transporte local `stdio` (sem HTTP/SSE nesta etapa).
-- Apenas ferramentas de consulta (`readOnlyHint: true`): sem escrita, scaffolding, migrations, execução de testes ou comandos shell via MCP.
-- A extração estática de rotas cobre chamadas diretas (`$router->get(...)`, `post`, `put`, `patch`, `delete`, `head`, `options`, `register`) e loops `foreach` com arrays literais; rotas geradas dinamicamente em tempo de execução não são avaliadas (por segurança).
-- Ainda não publicado no Packagist nem em repositório remoto GitHub (`gouveatech/devtools-mcp`).
+Consulte [SECURITY.md](SECURITY.md) para o modelo de segurança completo e canal de reporte de vulnerabilidades.
+
+## Licenciamento
+
+Este pacote utiliza a licença source-available oficial da GouveaTech:
+
+- **Expressão Composer/SPDX:** `(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)`
+- **Texto integral:** [LICENSE](LICENSE) (`MIT License` + `Commons Clause 1.0` + `GouveaTech Commercial Integration and Attribution Addendum 1.0`)
+- **Titular dos direitos autorais:** `Copyright (c) 2026 Angelo Gouvêa Alves da Silva`
+- **Natureza:** source-available (não é uma licença Open Source aprovada pela OSI).
+
+## Limitações conhecidas
+
+- Apenas transporte local `stdio` (sem HTTP/SSE).
+- Apenas ferramentas de consulta (`readOnlyHint: true`): sem escrita, scaffolding, migrations ou execução de comandos via MCP.
+- A extração estática de rotas cobre chamadas diretas e loops `foreach` com arrays literais; rotas geradas dinamicamente em tempo de execução não são avaliadas (por segurança).
+- CI remota em GitHub Actions (`.github/workflows/ci.yml`: Ubuntu/Windows × PHP 8.1–8.5 + Code Audit) está preparada, mas ainda **não foi executada** no GitHub (aguarda criação do repositório remoto).

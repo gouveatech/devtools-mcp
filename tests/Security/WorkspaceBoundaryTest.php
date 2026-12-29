@@ -43,7 +43,15 @@ final class WorkspaceBoundaryTest extends TestCase
         $boundary = new WorkspaceBoundary($this->tempDir);
 
         $rejected = 0;
-        $badPaths = ['../composer.json', 'config/../../etc/passwd', '/etc/passwd', 'C:/Windows/win.ini', "composer.json\0.txt"];
+        $badPaths = [
+            '../composer.json',
+            '..\\composer.json',
+            'config/../../etc/passwd',
+            'config\\..\\..\\etc\\passwd',
+            '/etc/passwd',
+            'C:/Windows/win.ini',
+            "composer.json\0.txt",
+        ];
         foreach ($badPaths as $badPath) {
             try {
                 $boundary->resolveExistingFile($badPath);
@@ -53,6 +61,44 @@ final class WorkspaceBoundaryTest extends TestCase
             }
         }
         self::assertSame(count($badPaths), $rejected);
+    }
+
+    public function testBlocksAdditionalProtectedFilesAndExternalSymlinkWhenSupported(): void
+    {
+        mkdir($this->tempDir . '/.git', 0777, true);
+        file_put_contents($this->tempDir . '/.env.local', 'APP_SECRET=1');
+        file_put_contents($this->tempDir . '/.env.production', 'APP_SECRET=2');
+        file_put_contents($this->tempDir . '/auth.json', '{"http-basic":{}}');
+        file_put_contents($this->tempDir . '/cert.pem', 'CERT');
+        file_put_contents($this->tempDir . '/keystore.jks', 'JKS');
+        file_put_contents($this->tempDir . '/id_rsa', 'KEY');
+        file_put_contents($this->tempDir . '/.git/config', '[core]');
+
+        $boundary = new WorkspaceBoundary($this->tempDir);
+        foreach (['.env.local', '.env.production', 'auth.json', 'cert.pem', 'keystore.jks', 'id_rsa', '.git/config'] as $secret) {
+            self::assertFalse($boundary->fileExists($secret), sprintf('Arquivo protegido não deveria ser acessível: %s', $secret));
+        }
+
+        $outsideDir = sys_get_temp_dir() . '/gt-mcp-outside-' . bin2hex(random_bytes(4));
+        mkdir($outsideDir, 0777, true);
+        $outsideFile = $outsideDir . '/secret.txt';
+        file_put_contents($outsideFile, 'OUTSIDE_SECRET');
+        $linkPath = $this->tempDir . '/escape.txt';
+
+        try {
+            $linkCreated = @symlink($outsideFile, $linkPath);
+            if ($linkCreated) {
+                self::assertFalse($boundary->fileExists('escape.txt'));
+                $paths = array_column($boundary->listDirectory('.', 3), 'path');
+                self::assertNotContains('escape.txt', $paths);
+            }
+        } finally {
+            if (is_link($linkPath) || file_exists($linkPath)) {
+                @unlink($linkPath);
+            }
+            @unlink($outsideFile);
+            @rmdir($outsideDir);
+        }
     }
 
     public function testBlocksSensitiveFilesAndExcludesVendorAndSecretsFromListing(): void

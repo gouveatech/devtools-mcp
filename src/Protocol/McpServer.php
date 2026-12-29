@@ -126,7 +126,7 @@ final class McpServer
         return match ($method) {
             'initialize' => $this->handleInitialize($id, $typedParams),
             'ping' => $this->success($id, new stdClass()),
-            'tools/list' => $this->handleToolsList($id),
+            'tools/list' => $this->handleToolsList($id, $typedParams),
             'tools/call' => $this->handleToolsCall($id, $typedParams),
             default => JsonRpcError::toArray($id, JsonRpcError::METHOD_NOT_FOUND, sprintf('Método não suportado: %s', $method)),
         };
@@ -134,7 +134,8 @@ final class McpServer
 
     private function handleNotification(string $method): void
     {
-        if ($method === 'notifications/initialized') {
+        // Notificações fora de ordem não devem inicializar o servidor sem um "initialize" prévio.
+        if ($method === 'notifications/initialized' && $this->initialized) {
             $this->initialized = true;
         }
     }
@@ -145,10 +146,19 @@ final class McpServer
      */
     private function handleInitialize(int|string|null $id, array $params): array
     {
-        $requestedVersion = $params['protocolVersion'] ?? null;
+        if ($this->initialized) {
+            return JsonRpcError::toArray($id, JsonRpcError::INVALID_REQUEST, 'Servidor já inicializado.');
+        }
+
         $negotiatedVersion = self::DEFAULT_PROTOCOL_VERSION;
-        if (is_string($requestedVersion) && in_array($requestedVersion, self::SUPPORTED_PROTOCOL_VERSIONS, true)) {
-            $negotiatedVersion = $requestedVersion;
+        if (array_key_exists('protocolVersion', $params)) {
+            $requestedVersion = $params['protocolVersion'];
+            if (!is_string($requestedVersion) || trim($requestedVersion) === '') {
+                return JsonRpcError::toArray($id, JsonRpcError::INVALID_PARAMS, 'Campo "params.protocolVersion" deve ser string não vazia.');
+            }
+            if (in_array($requestedVersion, self::SUPPORTED_PROTOCOL_VERSIONS, true)) {
+                $negotiatedVersion = $requestedVersion;
+            }
         }
 
         $this->initialized = true;
@@ -169,12 +179,17 @@ final class McpServer
     }
 
     /**
+     * @param array<string, mixed> $params
      * @return array<string, mixed>
      */
-    private function handleToolsList(int|string|null $id): array
+    private function handleToolsList(int|string|null $id, array $params): array
     {
         if (!$this->initialized) {
             return JsonRpcError::toArray($id, JsonRpcError::INVALID_REQUEST, 'Servidor não inicializado. Chame "initialize" primeiro.');
+        }
+
+        if (array_key_exists('cursor', $params) && $params['cursor'] !== null && !is_string($params['cursor'])) {
+            return JsonRpcError::toArray($id, JsonRpcError::INVALID_PARAMS, 'Campo "params.cursor" deve ser string.');
         }
 
         $items = [];
@@ -225,8 +240,9 @@ final class McpServer
             $result = $this->tools[$toolName]->execute($arguments);
         } catch (ToolInputException $exception) {
             return JsonRpcError::toArray($id, JsonRpcError::INVALID_PARAMS, $exception->getMessage());
-        } catch (Throwable $exception) {
-            return JsonRpcError::toArray($id, JsonRpcError::INTERNAL_ERROR, 'Erro interno ao executar ferramenta: ' . $exception->getMessage());
+        } catch (Throwable) {
+            // Não expõe detalhes internos, caminhos ou segredos presentes em exceções inesperadas.
+            return JsonRpcError::toArray($id, JsonRpcError::INTERNAL_ERROR, 'Erro interno ao executar a ferramenta.');
         }
 
         $textPayload = json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

@@ -2,7 +2,7 @@
     "name": "gouveatech/devtools-mcp",
     "description": "Servidor MCP (Model Context Protocol) somente leitura em PHP para inspeção de projetos do ecossistema GouveaTech.",
     "type": "library",
-    "license": "proprietary",
+    "license": "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)",
     "keywords": [
         "gouveatech",
         "mcp",
@@ -11,13 +11,18 @@
         "stdio",
         "inspection"
     ],
+    "homepage": "https://github.com/gouveatech/devtools-mcp",
     "authors": [
         {
-            "name": "Angelo Gouvea",
-            "email": "256850759+angelogouvea-lab@users.noreply.github.com",
-            "homepage": "https://gouveatech.com.br"
+            "name": "Angelo Gouvêa Alves da Silva",
+            "homepage": "https://github.com/gouveatech"
         }
     ],
+    "support": {
+        "issues": "https://github.com/gouveatech/devtools-mcp/issues",
+        "source": "https://github.com/gouveatech/devtools-mcp",
+        "security": "https://github.com/gouveatech/devtools-mcp/security/policy"
+    },
     "require": {
         "php": ">=8.1 <8.6",
         "ext-json": "*",
@@ -46,12 +51,14 @@
         "test": "@php vendor/bin/phpunit",
         "analyse": "@php -d memory_limit=1G vendor/bin/phpstan analyse --no-progress",
         "demo": "@php examples/demo-stdio.php",
+        "client-check": "node scripts/mcp-client-check.mjs",
         "check": [
             "@validate-metadata",
             "@lint",
             "@test",
             "@analyse",
-            "@demo"
+            "@demo",
+            "@client-check"
         ]
     },
     "config": {

@@ -44,13 +44,73 @@ final class McpServerTest extends TestCase
         self::assertSame(McpServer::DEFAULT_PROTOCOL_VERSION, $result['protocolVersion']);
     }
 
-    public function testNotificationReturnsNull(): void
+    public function testNotificationReturnsNullAndCannotInitializeBeforeHandshake(): void
     {
         $server = new McpServer();
         $raw = $server->handleRawLine('{"jsonrpc":"2.0","method":"notifications/initialized"}');
 
         self::assertNull($raw);
-        self::assertTrue($server->isInitialized());
+        self::assertFalse($server->isInitialized());
+
+        $cancelled = $server->handleRawLine('{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":99}}');
+        self::assertNull($cancelled);
+
+        $listError = $this->decode($server->handleRawLine('{"jsonrpc":"2.0","id":1,"method":"tools/list"}'));
+        self::assertSame(JsonRpcError::INVALID_REQUEST, $this->arrayValue($listError, 'error')['code']);
+    }
+
+    public function testDuplicateInitializeAndInvalidProtocolVersionReturnErrors(): void
+    {
+        $server = new McpServer();
+
+        $invalidProto = $this->decode($server->handleRawLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":123}}'));
+        self::assertSame(JsonRpcError::INVALID_PARAMS, $this->arrayValue($invalidProto, 'error')['code']);
+        self::assertFalse($server->isInitialized());
+
+        $ok = $this->decode($server->handleRawLine('{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}'));
+        self::assertSame('2025-03-26', $this->arrayValue($ok, 'result')['protocolVersion']);
+
+        $dup = $this->decode($server->handleRawLine('{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}'));
+        self::assertSame(JsonRpcError::INVALID_REQUEST, $this->arrayValue($dup, 'error')['code']);
+
+        $badCursor = $this->decode($server->handleRawLine('{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"cursor":42}}'));
+        self::assertSame(JsonRpcError::INVALID_PARAMS, $this->arrayValue($badCursor, 'error')['code']);
+    }
+
+    public function testInternalToolFailureDoesNotExposeSensitiveExceptionMessage(): void
+    {
+        $tool = new class () implements ToolInterface {
+            public function name(): string
+            {
+                return 'leaky';
+            }
+
+            public function description(): string
+            {
+                return 'Simula erro interno';
+            }
+
+            public function inputSchema(): array
+            {
+                return ['type' => 'object', 'additionalProperties' => false];
+            }
+
+            public function execute(array $arguments): array
+            {
+                throw new \RuntimeException('DB_PASSWORD=super-secret em /srv/private/.env');
+            }
+        };
+
+        $server = new McpServer([$tool]);
+        $server->handleRawLine('{"jsonrpc":"2.0","id":1,"method":"initialize"}');
+
+        $raw = $server->handleRawLine('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"leaky","arguments":{}}}');
+        $decoded = $this->decode($raw);
+        $error = $this->arrayValue($decoded, 'error');
+
+        self::assertSame(JsonRpcError::INTERNAL_ERROR, $error['code']);
+        self::assertStringNotContainsString('super-secret', (string) $raw);
+        self::assertStringNotContainsString('/srv/private', (string) $raw);
     }
 
     public function testToolsListAndCallRequireInitialization(): void

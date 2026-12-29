@@ -62,4 +62,48 @@ final class StdioEndToEndTest extends TestCase
         $blockedError = $blocked['error'];
         self::assertSame(-32602, $blockedError['code']);
     }
+
+    public function testBinaryRejectsOutOfOrderCallsAndMalformedJsonAndExitsCleanlyOnEof(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $bin = $root . '/bin/gouveatech-mcp';
+
+        $descriptorSpec = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+
+        $process = proc_open([PHP_BINARY, $bin, '--project-root=' . $root], $descriptorSpec, $pipes, $root);
+        self::assertIsResource($process);
+
+        fwrite($pipes[0], "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
+        fwrite($pipes[0], "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n");
+        fwrite($pipes[0], "{malformed\n");
+        fclose($pipes[0]);
+
+        $stdout = (string) stream_get_contents($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($process);
+
+        self::assertSame(0, $exitCode, $stderr);
+        self::assertSame('', trim($stderr));
+
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $stdout)), static fn (string $line): bool => $line !== ''));
+        self::assertCount(2, $lines);
+
+        /** @var array<string, mixed> $outOfOrder */
+        $outOfOrder = json_decode($lines[0], true, 64, JSON_THROW_ON_ERROR);
+        /** @var array<string, mixed> $outOfOrderError */
+        $outOfOrderError = $outOfOrder['error'];
+        self::assertSame(-32600, $outOfOrderError['code']);
+
+        /** @var array<string, mixed> $parseError */
+        $parseError = json_decode($lines[1], true, 64, JSON_THROW_ON_ERROR);
+        /** @var array<string, mixed> $parseErrorBody */
+        $parseErrorBody = $parseError['error'];
+        self::assertSame(-32700, $parseErrorBody['code']);
+    }
 }
